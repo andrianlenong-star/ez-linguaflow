@@ -24,7 +24,6 @@ COPY --from=builder /app/server ./server
 COPY --from=builder /app/server.ts ./server.ts
 COPY --from=builder /app/src/shared ./src/shared
 COPY --from=builder /app/src/utils ./src/utils
-COPY --from=builder /app/firebase-applet-config.json ./firebase-applet-config.json
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 
 EXPOSE 8080

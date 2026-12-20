@@ -81,6 +81,9 @@ export function HistoryView({
 
   return (
     <div className="space-y-5">
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Data tersimpan secara lokal pada perangkat dan browser ini.
+      </p>
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1">
           <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">

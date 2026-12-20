@@ -1,54 +1,6 @@
 import dotenv from 'dotenv';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const ROOT_DIR = path.resolve(__dirname, '..');
-
-export interface FirebaseAppletConfig {
-  projectId: string;
-  appId: string;
-  apiKey: string;
-  authDomain: string;
-  firestoreDatabaseId: string;
-  storageBucket?: string;
-}
-
-function loadFirebaseAppletConfig(): FirebaseAppletConfig | null {
-  try {
-    const candidates = [
-      path.join(ROOT_DIR, 'firebase-applet-config.json'),
-      path.join(process.cwd(), 'firebase-applet-config.json'),
-    ];
-    let raw: string | null = null;
-    for (const candidate of candidates) {
-      if (fs.existsSync(candidate)) {
-        raw = fs.readFileSync(candidate, 'utf-8');
-        break;
-      }
-    }
-    if (!raw && process.env.FIREBASE_APPLET_CONFIG_JSON) {
-      raw = process.env.FIREBASE_APPLET_CONFIG_JSON;
-    }
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<FirebaseAppletConfig>;
-    if (!parsed.projectId || !parsed.firestoreDatabaseId) return null;
-    return {
-      projectId: parsed.projectId,
-      appId: parsed.appId || '',
-      apiKey: parsed.apiKey || '',
-      authDomain: parsed.authDomain || '',
-      firestoreDatabaseId: parsed.firestoreDatabaseId,
-      storageBucket: parsed.storageBucket,
-    };
-  } catch {
-    return null;
-  }
-}
 
 const DEPRECATED_MODELS = new Set([
   'gemini-1.5-flash',
@@ -91,7 +43,5 @@ export const SERVER_CONFIG = {
   rateLimitWindowMs: 60_000,
   rateLimitMax: Number(process.env.RATE_LIMIT_MAX || 90),
   allowedOrigins: parseAllowedOrigins(),
-  requireAuthForTranslation: process.env.REQUIRE_AUTH_FOR_TRANSLATION === 'true',
   logLevel: process.env.LOG_LEVEL || 'info',
-  firebaseConfig: loadFirebaseAppletConfig(),
 };

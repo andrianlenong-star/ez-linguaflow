@@ -143,12 +143,35 @@ async function idbClear(storeName: string): Promise<void> {
 }
 
 const SEED_FLAG_KEY = 'linguaflow_seeded_v1';
+const SETTINGS_LOCAL_KEY = 'linguaflow_preferences_v1';
+
+function readLocalSettings(): AppSettings | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(SETTINGS_LOCAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return { ...DEFAULT_SETTINGS, ...parsed };
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalSettings(settings: AppSettings): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(SETTINGS_LOCAL_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore quota or privacy-mode storage errors
+  }
+}
 
 export class IndexedDbStorageRepository implements StorageRepository {
   private async ensureSeeded(): Promise<void> {
-    if (typeof localStorage === 'undefined') return;
-    if (localStorage.getItem(SEED_FLAG_KEY)) return;
     try {
+      if (typeof localStorage === 'undefined') return;
+      if (localStorage.getItem(SEED_FLAG_KEY)) return;
       const [profiles, glossaries] = await Promise.all([
         idbGetAll<StyleProfile>(STORES.styleProfiles),
         idbGetAll<Glossary>(STORES.glossaries),
@@ -179,15 +202,27 @@ export class IndexedDbStorageRepository implements StorageRepository {
   }
 
   async saveHistoryItem(item: HistoryItem): Promise<void> {
-    await idbPut(STORES.history, item);
+    try {
+      await idbPut(STORES.history, item);
+    } catch {
+      // Gracefully continue if browser storage is unavailable or cleared
+    }
   }
 
   async deleteHistoryItem(id: string): Promise<void> {
-    await idbDelete(STORES.history, id);
+    try {
+      await idbDelete(STORES.history, id);
+    } catch {
+      // Gracefully continue if browser storage is unavailable or cleared
+    }
   }
 
   async clearHistory(): Promise<void> {
-    await idbClear(STORES.history);
+    try {
+      await idbClear(STORES.history);
+    } catch {
+      // Gracefully continue if browser storage is unavailable or cleared
+    }
   }
 
   async getGlossaries(): Promise<Glossary[]> {
@@ -196,16 +231,24 @@ export class IndexedDbStorageRepository implements StorageRepository {
       const items = await idbGetAll<Glossary>(STORES.glossaries);
       return items.sort((a, b) => b.updatedAt - a.updatedAt);
     } catch {
-      return [];
+      return SEED_GLOSSARIES;
     }
   }
 
   async saveGlossary(glossary: Glossary): Promise<void> {
-    await idbPut(STORES.glossaries, glossary);
+    try {
+      await idbPut(STORES.glossaries, glossary);
+    } catch {
+      // Gracefully continue if browser storage is unavailable or cleared
+    }
   }
 
   async deleteGlossary(id: string): Promise<void> {
-    await idbDelete(STORES.glossaries, id);
+    try {
+      await idbDelete(STORES.glossaries, id);
+    } catch {
+      // Gracefully continue if browser storage is unavailable or cleared
+    }
   }
 
   async getStyleProfiles(): Promise<StyleProfile[]> {
@@ -219,43 +262,42 @@ export class IndexedDbStorageRepository implements StorageRepository {
   }
 
   async saveStyleProfile(profile: StyleProfile): Promise<void> {
-    await idbPut(STORES.styleProfiles, profile);
+    try {
+      await idbPut(STORES.styleProfiles, profile);
+    } catch {
+      // Gracefully continue if browser storage is unavailable or cleared
+    }
   }
 
   async deleteStyleProfile(id: string): Promise<void> {
-    await idbDelete(STORES.styleProfiles, id);
+    try {
+      await idbDelete(STORES.styleProfiles, id);
+    } catch {
+      // Gracefully continue if browser storage is unavailable or cleared
+    }
   }
 
   async getSettings(): Promise<AppSettings> {
+    const localPrefs = readLocalSettings();
     try {
       const rows = await idbGetAll<AppSettings & { id: string }>(STORES.settings);
       const found = rows.find((r) => r.id === 'app_settings');
-      if (!found) return DEFAULT_SETTINGS;
+      if (!found) return localPrefs || DEFAULT_SETTINGS;
       const { id: _id, ...rest } = found;
-      return { ...DEFAULT_SETTINGS, ...rest };
+      const merged = { ...DEFAULT_SETTINGS, ...rest };
+      writeLocalSettings(merged);
+      return merged;
     } catch {
-      return DEFAULT_SETTINGS;
+      return localPrefs || DEFAULT_SETTINGS;
     }
   }
 
   async saveSettings(settings: AppSettings): Promise<void> {
-    await idbPut(STORES.settings, { id: 'app_settings', ...settings });
-  }
-
-  async clearUserRecords(uid: string): Promise<void> {
+    writeLocalSettings(settings);
     try {
-      const [history, glossaries, profiles] = await Promise.all([
-        idbGetAll<HistoryItem>(STORES.history),
-        idbGetAll<Glossary>(STORES.glossaries),
-        idbGetAll<StyleProfile>(STORES.styleProfiles),
-      ]);
-      await Promise.all([
-        ...history.filter((h) => h.userId === uid).map((h) => idbDelete(STORES.history, h.id)),
-        ...glossaries.filter((g) => g.userId === uid).map((g) => idbDelete(STORES.glossaries, g.id)),
-        ...profiles.filter((p) => p.userId === uid).map((p) => idbDelete(STORES.styleProfiles, p.id)),
-      ]);
+      await idbPut(STORES.settings, { id: 'app_settings', ...settings });
     } catch {
-      // Ignore cleanup errors on restricted IndexedDB contexts
+      // Lightweight preferences remain persisted in localStorage
     }
   }
 }

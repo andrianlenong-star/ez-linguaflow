@@ -21,6 +21,4 @@ export interface StorageRepository {
 
   getSettings(): Promise<AppSettings>;
   saveSettings(settings: AppSettings): Promise<void>;
-
-  clearUserRecords(uid: string): Promise<void>;
 }

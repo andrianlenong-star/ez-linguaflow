@@ -22,13 +22,11 @@ export interface GlossaryTerm {
 
 export interface Glossary {
   id: string;
-  userId?: string;
   name: string;
   sourceLang: string;
   targetLang: string;
   enabled: boolean;
   terms: GlossaryTerm[];
-  deleted?: boolean;
   updatedAt: number;
 }
 
@@ -39,7 +37,6 @@ export interface AppliedGlossaryEntry {
 
 export interface StyleProfile {
   id: string;
-  userId?: string;
   name: string;
   tone: TranslationTone;
   formality: FormalityLevel;
@@ -47,7 +44,6 @@ export interface StyleProfile {
   preferredTerminology: string;
   customInstructions: string;
   isDefault?: boolean;
-  deleted?: boolean;
   updatedAt: number;
 }
 
@@ -164,7 +160,6 @@ export interface VoiceTranslationResult {
 
 export interface HistoryItem {
   id: string;
-  userId?: string;
   sourceText: string;
   translatedText: string;
   sourceLang: string;
@@ -175,45 +170,8 @@ export interface HistoryItem {
   provider: ProviderId;
   favorite: boolean;
   saved: boolean;
-  deleted?: boolean;
   createdAt: number;
   updatedAt?: number;
-}
-
-export interface SavedTranslation {
-  id: string;
-  userId?: string;
-  sourceText: string;
-  translatedText: string;
-  sourceLang: string;
-  detectedSourceLang?: string;
-  targetLang: string;
-  tone: TranslationTone;
-  context?: string;
-  provider: ProviderId;
-  tags: string[];
-  deleted?: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface ConversationSession {
-  id: string;
-  userId?: string;
-  title: string;
-  speaker1Lang: string;
-  speaker2Lang: string;
-  turns: VoiceTranscriptTurn[];
-  deleted?: boolean;
-  updatedAt: number;
-}
-
-export interface UserProfile {
-  uid: string;
-  email: string;
-  displayName: string;
-  photoUrl?: string;
-  platformLastSeen: 'web' | 'android' | 'shared';
 }
 
 export interface DetectLanguageRequest {
@@ -257,38 +215,6 @@ export interface AppSettings {
     rtl?: boolean;
     supportsFormality: boolean;
   }>;
-}
-
-export interface SyncPullResponse {
-  serverTimeMs: number;
-  profile: UserProfile | null;
-  preferences: AppSettings | null;
-  history: HistoryItem[];
-  savedTranslations: SavedTranslation[];
-  glossaries: Glossary[];
-  styleProfiles: StyleProfile[];
-  conversations: ConversationSession[];
-}
-
-export interface SyncPushRequest {
-  preferences?: AppSettings;
-  history?: HistoryItem[];
-  savedTranslations?: SavedTranslation[];
-  glossaries?: Glossary[];
-  styleProfiles?: StyleProfile[];
-  conversations?: ConversationSession[];
-}
-
-export interface SyncPushResponse {
-  serverTimeMs: number;
-  accepted: {
-    preferences: boolean;
-    history: number;
-    savedTranslations: number;
-    glossaries: number;
-    styleProfiles: number;
-    conversations: number;
-  };
 }
 
 export type NavView =

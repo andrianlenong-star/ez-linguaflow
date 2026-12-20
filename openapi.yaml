@@ -1,23 +1,17 @@
 openapi: 3.1.0
 info:
-  title: EduZone Linguaflow Shared Translation & Sync API
+  title: EduZone LinguaFlow Translation API
   version: 1.1.0
   description: |
-    Centralized backend API powering both EduZone Linguaflow Web and EduZone Linguaflow Native Android.
+    Backend API powering EduZone LinguaFlow without authentication or user accounts.
     All AI provider keys (GEMINI_API_KEY, DEEPL_API_KEY) remain strictly server-side.
-    User-scoped persistence and cross-device sync require Firebase ID Token Bearer authentication.
+    History, glossaries, style profiles, and preferences are stored locally in the user's browser (IndexedDB and localStorage).
 servers:
-  - url: https://ais-dev-w6ussora6ildia7ipquthz-496673436177.asia-southeast1.run.app
-    description: Active Cloud Run Preview Environment
+  - url: https://ez-linguaflow-sus9.vercel.app
+    description: Production Vercel Deployment
   - url: http://localhost:3000
     description: Local Development Server
 components:
-  securitySchemes:
-    FirebaseBearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: Firebase Auth ID Token obtained from Google Sign-In on Web or Android.
   schemas:
     ErrorResponse:
       type: object
@@ -28,14 +22,14 @@ components:
         code:
           type: string
           enum:
-            - UNAUTHORIZED
             - INVALID_INPUT
-            - INVALID_ID
+            - TEXT_TOO_LONG
             - FILE_REQUIRED
             - INVALID_FILE
             - FILE_TOO_LARGE
             - RATE_LIMIT_EXCEEDED
             - REQUEST_TIMEOUT
+            - UPSTREAM_TIMEOUT
             - QUOTA_EXCEEDED
             - PROVIDER_NOT_CONFIGURED
             - SERVICE_UNAVAILABLE
@@ -93,79 +87,10 @@ components:
               type: string
             customInstructions:
               type: string
-    HistoryItem:
-      type: object
-      required: [id, sourceText, translatedText, sourceLang, targetLang, tone, provider, favorite, saved, createdAt]
-      properties:
-        id:
-          type: string
-        userId:
-          type: string
-        sourceText:
-          type: string
-        translatedText:
-          type: string
-        sourceLang:
-          type: string
-        detectedSourceLang:
-          type: string
-        targetLang:
-          type: string
-        tone:
-          type: string
-        context:
-          type: string
-        provider:
-          type: string
-          enum: [gemini, deepl]
-        favorite:
-          type: boolean
-        saved:
-          type: boolean
-        deleted:
-          type: boolean
-        createdAt:
-          type: integer
-        updatedAt:
-          type: integer
-    Glossary:
-      type: object
-      required: [id, name, sourceLang, targetLang, enabled, terms, updatedAt]
-      properties:
-        id:
-          type: string
-        userId:
-          type: string
-        name:
-          type: string
-        sourceLang:
-          type: string
-        targetLang:
-          type: string
-        enabled:
-          type: boolean
-        deleted:
-          type: boolean
-        updatedAt:
-          type: integer
-        terms:
-          type: array
-          items:
-            type: object
-            required: [id, sourceTerm, targetTerm]
-            properties:
-              id:
-                type: string
-              sourceTerm:
-                type: string
-              targetTerm:
-                type: string
-              notes:
-                type: string
 paths:
   /api/health:
     get:
-      summary: Server & database health readiness probe
+      summary: Server health readiness probe
       responses:
         "200":
           description: Service health status and configured limits
@@ -343,249 +268,3 @@ paths:
       responses:
         "200":
           description: Base64-encoded PCM/WAV audio
-  /api/profile:
-    get:
-      summary: Get or initialize authenticated user profile
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: User profile
-        "401":
-          description: Unauthorized
-    put:
-      summary: Update authenticated user profile displayName, photoUrl, platformLastSeen
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Updated user profile
-  /api/preferences:
-    get:
-      summary: Fetch user translation settings and defaults
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Stored preferences
-    put:
-      summary: Save user translation settings and defaults
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Saved preferences
-  /api/history:
-    get:
-      summary: List user translation history
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: User history items
-    post:
-      summary: Create or upsert history entry
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "201":
-          description: Saved history item
-    delete:
-      summary: Soft-delete all history entries for current user
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Cleared count
-  /api/history/{id}:
-    put:
-      summary: Update history item (e.g. favorite/saved toggle)
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Updated item
-    delete:
-      summary: Soft-delete a single history item
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Soft delete confirmation
-  /api/saved-translations:
-    get:
-      summary: List bookmarked/saved translations
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Saved translations list
-    post:
-      summary: Create or update saved translation phrase
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "201":
-          description: Saved translation item
-  /api/saved-translations/{id}:
-    delete:
-      summary: Remove saved translation
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Deleted confirmation
-  /api/glossaries:
-    get:
-      summary: List user glossaries
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: User glossaries list
-    post:
-      summary: Create or update glossary
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "201":
-          description: Saved glossary
-  /api/glossaries/{id}:
-    put:
-      summary: Update glossary by ID
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Updated glossary
-    delete:
-      summary: Soft-delete glossary by ID
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Deleted confirmation
-  /api/style-profiles:
-    get:
-      summary: List user style profiles
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Style profiles list
-    post:
-      summary: Create or update style profile
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "201":
-          description: Saved style profile
-  /api/style-profiles/{id}:
-    put:
-      summary: Update style profile by ID
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Updated style profile
-    delete:
-      summary: Soft-delete style profile by ID
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Deleted confirmation
-  /api/conversations:
-    get:
-      summary: List saved Conversation Mode sessions
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Conversation sessions list
-    post:
-      summary: Save a Conversation Mode session
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "201":
-          description: Saved conversation session
-  /api/conversations/{id}:
-    delete:
-      summary: Soft-delete Conversation Mode session
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Deleted confirmation
-  /api/sync/pull:
-    get:
-      summary: Pull full or delta synchronized user state (Web & Android)
-      security:
-        - FirebaseBearerAuth: []
-      parameters:
-        - name: since
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 0
-      responses:
-        "200":
-          description: Complete or delta sync snapshot including soft-delete tombstones
-  /api/sync/push:
-    post:
-      summary: Push local Web/Android mutations in one atomic sync batch
-      security:
-        - FirebaseBearerAuth: []
-      responses:
-        "200":
-          description: Sync acceptance summary

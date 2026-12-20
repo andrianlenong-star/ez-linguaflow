@@ -1,12 +1,15 @@
 import crypto from 'node:crypto';
 import type express from 'express';
 import { SERVER_CONFIG } from '../config.ts';
-import type { AuthenticatedRequest } from './auth.ts';
+
+export interface RequestWithId extends express.Request {
+  requestId?: string;
+}
 
 const rateBuckets = new Map<string, number[]>();
 
 export function requestContextAndLogger(
-  req: AuthenticatedRequest,
+  req: RequestWithId,
   res: express.Response,
   next: express.NextFunction,
 ): void {
@@ -22,7 +25,7 @@ export function requestContextAndLogger(
   res.on('finish', () => {
     if (!req.originalUrl.startsWith('/api')) return;
     const durationMs = Date.now() - startedAt;
-    // Privacy-safe structured JSON log: never logs source text, translations, tokens, or API keys
+    // Privacy-safe structured JSON log: never logs source text, translations, or API keys
     const logEntry = {
       severity: res.statusCode >= 500 ? 'ERROR' : res.statusCode >= 400 ? 'WARNING' : 'INFO',
       timestamp: new Date().toISOString(),
@@ -31,7 +34,6 @@ export function requestContextAndLogger(
       path: req.path,
       status: res.statusCode,
       durationMs,
-      uid: req.user?.uid || 'anonymous',
     };
     if (SERVER_CONFIG.logLevel !== 'silent') {
       console.log(JSON.stringify(logEntry));
@@ -42,7 +44,7 @@ export function requestContextAndLogger(
 }
 
 export function requestTimeoutMiddleware(
-  req: AuthenticatedRequest,
+  req: RequestWithId,
   res: express.Response,
   next: express.NextFunction,
 ): void {
@@ -70,13 +72,11 @@ export function requestTimeoutMiddleware(
 }
 
 export function rateLimitMiddleware(
-  req: AuthenticatedRequest,
+  req: RequestWithId,
   res: express.Response,
   next: express.NextFunction,
 ): void {
-  const key = req.user?.uid
-    ? `uid:${req.user.uid}`
-    : `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`;
+  const key = `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`;
   const now = Date.now();
   const windowMs = SERVER_CONFIG.rateLimitWindowMs;
   const limit = SERVER_CONFIG.rateLimitMax;

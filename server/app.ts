@@ -84,9 +84,8 @@ export function createApiApp(): express.Express {
       ) {
         callback(null, {
           origin: true,
-          credentials: true,
           methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-          allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+          allowedHeaders: ['Content-Type', 'X-Request-Id'],
         });
         return;
       }

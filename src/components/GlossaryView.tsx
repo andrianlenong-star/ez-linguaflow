@@ -235,7 +235,11 @@ export function GlossaryView({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div className="space-y-3">
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Data tersimpan secara lokal pada perangkat dan browser ini.
+      </p>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left: Glossary List */}
       <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-4">
         <div className="flex items-center justify-between gap-2">
@@ -651,6 +655,7 @@ export function GlossaryView({
             )}
           </>
         )}
+      </div>
       </div>
     </div>
   );

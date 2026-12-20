@@ -39,7 +39,7 @@ export const FAQ_ITEMS: Array<{ question: string; answer: string }> = [
     question:
       'Apakah teks dan dokumen terjemahan saya disimpan di server atau diindeks Google?',
     answer:
-      'Teks yang diterjemahkan diproses melalui API server tanpa disimpan permanen di server kami dan tidak diindeks oleh mesin pencari. Riwayat serta glossary tersimpan secara lokal di browser (IndexedDB), dan Anda dapat memilih opsi Sign in to Sync dengan akun Google untuk menyinkronkannya ke akun pribadi Anda.',
+      'Teks yang diterjemahkan diproses melalui API server tanpa disimpan permanen di server kami dan tidak diindeks oleh mesin pencari. Data tersimpan secara lokal pada perangkat dan browser ini (IndexedDB dan localStorage) tanpa memerlukan akun atau login.',
   },
   {
     question: 'Bahasa apa saja yang dapat diterjemahkan di EduZone LinguaFlow?',
@@ -224,10 +224,10 @@ export function SeoLandingSection({ onNavigateView, onFocusTranslator }: SeoSect
     },
     {
       id: 'riwayat',
-      title: 'Riwayat & Sinkronisasi Cloud',
-      subtitle: 'IndexedDB Lokal · Opsional Google Sign-In',
+      title: 'Riwayat Terjemahan Lokal',
+      subtitle: 'IndexedDB & localStorage · Tanpa Login',
       description:
-        'Simpan, cari, tandai favorit, dan buka kembali riwayat penerjemahan Anda secara lokal di browser atau sinkronkan antar perangkat dengan masuk menggunakan akun Google.',
+        'Simpan, cari, tandai favorit, dan buka kembali riwayat penerjemahan langsung di browser Anda. Data tersimpan secara lokal pada perangkat dan browser ini tanpa memerlukan akun.',
       ctaLabel: 'Lihat Riwayat Terjemahan',
       icon: History,
       spanClass: 'md:col-span-1',
@@ -434,7 +434,7 @@ export function SeoLandingSection({ onNavigateView, onFocusTranslator }: SeoSect
             EduZone LinguaFlow — Aplikasi Penerjemah AI Online
           </p>
           <p>
-            Privasi terjaga: teks, dokumen, riwayat pribadi, dan glossary pengguna tidak diindeks oleh mesin pencari.
+            Data tersimpan secara lokal pada perangkat dan browser ini. Teks, dokumen, riwayat pribadi, dan glossary pengguna tidak diindeks oleh mesin pencari.
           </p>
         </div>
 

@@ -14,7 +14,6 @@ import type { PlaybackStatus } from '../lib/audio/ttsPlayer.ts';
 import { getLanguageLabel, type LanguageConfig } from '../shared/languages.ts';
 import type {
   AppSettings,
-  ConversationSession,
   HistoryItem,
   ProviderId,
   VoiceTranscriptTurn,
@@ -31,7 +30,6 @@ interface VoiceTranslateViewProps {
   onStopSpeech: () => void;
   onChangeSpeed: (speed: number) => void;
   onSaveHistory: (item: HistoryItem) => Promise<void>;
-  onSaveConversation?: (session: ConversationSession) => Promise<void>;
 }
 
 export function VoiceTranslateView({
@@ -43,7 +41,6 @@ export function VoiceTranslateView({
   onStopSpeech,
   onChangeSpeed,
   onSaveHistory,
-  onSaveConversation,
 }: VoiceTranslateViewProps) {
   const [mode, setMode] = useState<'single' | 'conversation'>('single');
   const [speaker1Lang, setSpeaker1Lang] = useState('auto');
@@ -247,16 +244,6 @@ export function VoiceTranslateView({
       saved: true,
       createdAt: Date.now(),
     });
-    if (mode === 'conversation' && conversationTurns.length > 0 && onSaveConversation) {
-      await onSaveConversation({
-        id: crypto.randomUUID(),
-        title: `Conversation (${getLanguageLabel(speaker1Lang)} ↔ ${getLanguageLabel(speaker2Lang)})`,
-        speaker1Lang,
-        speaker2Lang,
-        turns: conversationTurns,
-        updatedAt: Date.now(),
-      });
-    }
     setSavedNotice(true);
   }
 

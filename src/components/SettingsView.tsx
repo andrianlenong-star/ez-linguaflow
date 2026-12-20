@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Cloud, CloudOff, LogIn, LogOut, Moon, Plus, RefreshCw, Sun, Trash2 } from 'lucide-react';
+import { HardDrive, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import type {
   AppSettings,
   ProviderStatus,
   StyleProfile,
   TranslationTone,
 } from '../shared/types.ts';
-import type { SyncStatus } from '../contexts/AuthSyncContext.tsx';
 import { LanguageSelector } from './LanguageSelector.tsx';
 
 interface SettingsViewProps {
@@ -16,18 +15,6 @@ interface SettingsViewProps {
   onUpdateSettings: (next: AppSettings) => Promise<void>;
   onSaveStyleProfile: (profile: StyleProfile) => Promise<void>;
   onDeleteStyleProfile: (id: string) => Promise<void>;
-  cloudSync?: {
-    userEmail: string | null;
-    userName: string | null;
-    userUid: string | null;
-    syncStatus: SyncStatus;
-    lastSyncedAt: number | null;
-    syncError: string | null;
-    authError?: string | null;
-    onSignIn: () => Promise<void>;
-    onSignOut: () => Promise<void>;
-    onSyncNow: () => Promise<void>;
-  };
 }
 
 export function SettingsView({
@@ -37,7 +24,6 @@ export function SettingsView({
   onUpdateSettings,
   onSaveStyleProfile,
   onDeleteStyleProfile,
-  cloudSync,
 }: SettingsViewProps) {
   const [profileName, setProfileName] = useState('');
   const [profileTone, setProfileTone] = useState<TranslationTone>('professional');
@@ -102,97 +88,13 @@ export function SettingsView({
 
   return (
     <div className="space-y-6 max-w-4xl">
-      {/* Cloud Account & Web <-> Android Synchronization */}
-      {cloudSync && (
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-50">
-                Cloud Account & Cross-Device Sync (Web ↔ Android)
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Sign in with Google to synchronize history, saved translations, glossaries, style profiles, and preferences across EduZone Linguaflow Web and Android.
-              </p>
-            </div>
-
-            {cloudSync.userEmail ? (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void cloudSync.onSyncNow()}
-                  disabled={cloudSync.syncStatus === 'syncing'}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${cloudSync.syncStatus === 'syncing' ? 'animate-spin' : ''}`}
-                  />
-                  <span>{cloudSync.syncStatus === 'syncing' ? 'Syncing...' : 'Sync Now'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void cloudSync.onSignOut()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void cloudSync.onSignIn()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Sign in with Google</span>
-              </button>
-            )}
-          </div>
-
-          {cloudSync.userEmail ? (
-            <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="space-y-0.5">
-                <p className="font-semibold text-slate-900 dark:text-slate-100">
-                  {cloudSync.userName || 'Signed-in User'} ({cloudSync.userEmail})
-                </p>
-                <p className="font-mono text-slate-500 dark:text-slate-400">
-                  User ID: {cloudSync.userUid}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
-                {cloudSync.syncStatus === 'error' ? (
-                  <>
-                    <CloudOff className="w-4 h-4 text-amber-500" />
-                    <span className="text-amber-600 dark:text-amber-400">
-                      {cloudSync.syncError || 'Sync failed'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Cloud className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>
-                      {cloudSync.lastSyncedAt
-                        ? `Last synced ${new Date(cloudSync.lastSyncedAt).toLocaleString()}`
-                        : 'Connected'}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Currently in local offline mode (saved in browser IndexedDB). Signing in automatically merges your local items into your private cloud workspace.
-              </p>
-              {cloudSync.authError && (
-                <p role="alert" className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg p-2.5">
-                  {cloudSync.authError}
-                </p>
-              )}
-            </div>
-          )}
-        </section>
-      )}
+      {/* Local Storage Notice */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+        <HardDrive className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+        <p>
+          Data tersimpan secara lokal pada perangkat dan browser ini. Riwayat, glossary, profil gaya, dan preferensi disimpan menggunakan IndexedDB dan localStorage tanpa memerlukan akun.
+        </p>
+      </section>
 
       {/* Appearance & General Behavior */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
