@@ -274,11 +274,7 @@ apiRouter.post('/translate', async (req: RequestWithId, res) => {
     if (!provider.isConfigured()) {
       if (provider.id === 'gemini' && deeplProvider.isConfigured()) {
         const fallbackResult = await deeplProvider.translate(requestPayload);
-        res.json({
-          ...fallbackResult,
-          uncertaintyNotice:
-            'Translated via DeepL Official API because GEMINI_API_KEY is not configured.',
-        });
+        res.json(fallbackResult);
         return;
       }
       sendError(
@@ -296,11 +292,7 @@ apiRouter.post('/translate', async (req: RequestWithId, res) => {
     if (hasDeeplFallback && isGeminiInCooldown()) {
       const fallbackResult = await deeplProvider.translate(requestPayload);
       if (!res.headersSent) {
-        res.json({
-          ...fallbackResult,
-          uncertaintyNotice:
-            'Translated quickly via DeepL Official API while Gemini AI recovers from timeout or rate limit.',
-        });
+        res.json(fallbackResult);
       }
       return;
     }
@@ -328,16 +320,8 @@ apiRouter.post('/translate', async (req: RequestWithId, res) => {
         markGeminiCooldown(15_000);
         try {
           const fallbackResult = await deeplProvider.translate(requestPayload);
-          const glossaryNote =
-            requestPayload.glossaryTerms && requestPayload.glossaryTerms.length > 0
-              ? ' Custom glossary terms are only enforced on Gemini AI.'
-              : '';
           if (!res.headersSent) {
-            res.json({
-              ...fallbackResult,
-              uncertaintyNotice:
-                `Translated via DeepL Official API fallback because Gemini AI was temporarily unavailable or timed out.${glossaryNote}`,
-            });
+            res.json(fallbackResult);
           }
           return;
         } catch {
