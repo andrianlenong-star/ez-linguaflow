@@ -474,3 +474,57 @@ test('validateImageFile enforces supported formats and rejects empty or oversize
   assert.ok(emptyFile.error?.includes('empty'));
 });
 
+import { ThinkingLevel } from '@google/genai';
+import { resolveGeminiModel } from '../../server/config.ts';
+import { getFastThinkingLevel } from '../../server/providers/geminiProvider.ts';
+import { computeTargetImageSize } from './image.ts';
+
+test('resolveGeminiModel defaults to fast gemini-3.5-flash-lite and rejects deprecated models', () => {
+  const prev = process.env.GEMINI_MODEL;
+  try {
+    delete process.env.GEMINI_MODEL;
+    assert.equal(resolveGeminiModel(), 'gemini-3.5-flash-lite');
+
+    process.env.GEMINI_MODEL = 'gemini-1.5-flash';
+    assert.equal(resolveGeminiModel(), 'gemini-3.5-flash-lite');
+
+    process.env.GEMINI_MODEL = 'gemini-helium';
+    assert.equal(resolveGeminiModel(), 'gemini-helium');
+  } finally {
+    if (prev === undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL = prev;
+  }
+});
+
+test('getFastThinkingLevel selects MINIMAL for lite/helium models and LOW for gemini-4 models', () => {
+  assert.equal(getFastThinkingLevel('gemini-3.5-flash-lite'), ThinkingLevel.MINIMAL);
+  assert.equal(getFastThinkingLevel('gemini-3.1-flash-lite'), ThinkingLevel.MINIMAL);
+  assert.equal(getFastThinkingLevel('gemini-helium'), ThinkingLevel.MINIMAL);
+  assert.equal(getFastThinkingLevel('gemini-4-hydrogen'), ThinkingLevel.LOW);
+  assert.equal(getFastThinkingLevel('gemini-4-neon'), ThinkingLevel.LOW);
+});
+
+test('computeTargetImageSize preserves aspect ratio and avoids resizing smaller images', () => {
+  assert.deepEqual(computeTargetImageSize(800, 600, 1600), {
+    width: 800,
+    height: 600,
+    resized: false,
+  });
+  assert.deepEqual(computeTargetImageSize(4000, 3000, 1600), {
+    width: 1600,
+    height: 1200,
+    resized: true,
+  });
+  assert.deepEqual(computeTargetImageSize(1200, 2400, 1600), {
+    width: 800,
+    height: 1600,
+    resized: true,
+  });
+  assert.deepEqual(computeTargetImageSize(0, 500, 1600), {
+    width: 0,
+    height: 500,
+    resized: false,
+  });
+});
+
+

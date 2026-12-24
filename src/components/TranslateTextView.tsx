@@ -361,7 +361,7 @@ export function TranslateTextView({
     const timer = window.setTimeout(() => {
       autoTranslateTimerRef.current = null;
       void executeTranslate(sourceText, true);
-    }, 1050);
+    }, 350);
     autoTranslateTimerRef.current = timer;
     return () => {
       window.clearTimeout(timer);

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import {
   AlertTriangle,
   Bookmark,
+  Camera,
   Check,
   Copy,
   Download,
@@ -10,8 +11,10 @@ import {
   Loader2,
   RefreshCw,
   Square,
+  SwitchCamera,
   Upload,
   Volume2,
+  X,
 } from 'lucide-react';
 import { translateImageApi, translateTextApi } from '../lib/api/translatorClient.ts';
 import type { PlaybackStatus } from '../lib/audio/ttsPlayer.ts';
@@ -22,6 +25,7 @@ import type {
   ImageRegion,
   ImageTranslationResult,
 } from '../shared/types.ts';
+import { captureVideoFrameToFile, compressImageFile } from '../utils/image.ts';
 import { normalizeImageTranslationResponse, validateImageFile } from '../utils/text.ts';
 import { LanguageSelector } from './LanguageSelector.tsx';
 
@@ -55,8 +59,16 @@ export function ImageTranslateView({
   const [viewMode, setViewMode] = useState<'translated' | 'original'>('translated');
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [capturingPhoto, setCapturingPhoto] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraFallbackInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const requestSeqRef = useRef(0);
   const extraLanguages: LanguageConfig[] = settings.customLanguages || [];
 
@@ -65,18 +77,118 @@ export function ImageTranslateView({
     ? result.unreadableSections
     : [];
 
+  const stopCameraStream = useCallback(() => {
+    if (streamRef.current) {
+      for (const track of streamRef.current.getTracks()) {
+        track.stop();
+      }
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
 
-  function handleFileChange(file: File | undefined) {
+  useEffect(() => {
+    return () => {
+      stopCameraStream();
+    };
+  }, [stopCameraStream]);
+
+  useEffect(() => {
+    if (cameraOpen && streamRef.current && videoRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      void videoRef.current.play().catch(() => {});
+    }
+  }, [cameraOpen]);
+
+  async function startCamera(nextFacing: 'environment' | 'user' = facingMode) {
+    setCameraError(null);
+    setError(null);
+
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== 'function'
+    ) {
+      cameraFallbackInputRef.current?.click();
+      return;
+    }
+
+    setCameraStarting(true);
+    stopCameraStream();
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: nextFacing },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setFacingMode(nextFacing);
+      setCameraOpen(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+      }
+    } catch {
+      stopCameraStream();
+      setCameraOpen(false);
+      setCameraError(
+        'Akses kamera langsung tidak tersedia atau ditolak. Anda tetap bisa mengambil foto melalui kamera perangkat.',
+      );
+      cameraFallbackInputRef.current?.click();
+    } finally {
+      setCameraStarting(false);
+    }
+  }
+
+  function closeCamera() {
+    stopCameraStream();
+    setCameraOpen(false);
+    setCameraError(null);
+  }
+
+  async function handleSwitchCamera() {
+    const next: 'environment' | 'user' = facingMode === 'environment' ? 'user' : 'environment';
+    await startCamera(next);
+  }
+
+  async function handleCapturePhoto() {
+    const video = videoRef.current;
+    if (!video || capturingPhoto) return;
+    setCapturingPhoto(true);
+    setCameraError(null);
+    try {
+      const capturedFile = await captureVideoFrameToFile(video, 1600, 0.85);
+      stopCameraStream();
+      setCameraOpen(false);
+      handleFileChange(capturedFile, true);
+    } catch (err) {
+      setCameraError(
+        err instanceof Error ? err.message : 'Gagal mengambil foto dari kamera. Coba lagi.',
+      );
+    } finally {
+      setCapturingPhoto(false);
+    }
+  }
+
+  function handleFileChange(file: File | undefined, autoTranslate = false) {
     if (!file) return;
     requestSeqRef.current += 1;
     setLoading(false);
     setRetranslating(false);
     setError(null);
+    setCameraError(null);
     setResult(null);
     setEditableRegions([]);
     setFullOcrText('');
@@ -95,6 +207,10 @@ export function ImageTranslateView({
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
+
+    if (autoTranslate) {
+      void handleTranslateImage(file);
+    }
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
@@ -104,8 +220,9 @@ export function ImageTranslateView({
     handleFileChange(file);
   }
 
-  async function handleTranslateImage() {
-    if (!selectedFile) {
+  async function handleTranslateImage(fileOverride?: File) {
+    const activeFile = fileOverride || selectedFile;
+    if (!activeFile) {
       setError('Please select an image first.');
       return;
     }
@@ -115,8 +232,11 @@ export function ImageTranslateView({
     setSavedNotice(false);
     setCopiedNotice(false);
     try {
+      const optimizedFile = await compressImageFile(activeFile, 1600, 0.85);
+      if (reqId !== requestSeqRef.current) return;
+
       const rawRes = await translateImageApi({
-        file: selectedFile,
+        file: optimizedFile,
         sourceLang,
         targetLang,
       });
@@ -426,7 +546,7 @@ export function ImageTranslateView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               ref={inputRef}
               type="file"
@@ -438,6 +558,32 @@ export function ImageTranslateView({
               }}
               className="hidden"
             />
+            <input
+              ref={cameraFallbackInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              aria-label="Capture photo with device camera"
+              onChange={(e) => {
+                handleFileChange(e.target.files?.[0], true);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => void startCamera(facingMode)}
+              disabled={cameraStarting || loading}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 disabled:opacity-50"
+            >
+              {cameraStarting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Camera className="w-4 h-4" />
+              )}
+              <span>{cameraStarting ? 'Membuka Kamera...' : 'Ambil Foto Langsung'}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
@@ -450,7 +596,7 @@ export function ImageTranslateView({
             <button
               type="button"
               onClick={() => void handleTranslateImage()}
-              disabled={loading}
+              disabled={loading || !selectedFile}
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -459,7 +605,74 @@ export function ImageTranslateView({
           </div>
         </div>
 
-        {!previewUrl && (
+        {cameraError && (
+          <div
+            role="status"
+            className="p-3 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-200"
+          >
+            {cameraError}
+          </div>
+        )}
+
+        {cameraOpen && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-950 overflow-hidden">
+            <div className="relative aspect-[4/3] sm:aspect-[16/10] max-h-[460px] w-full bg-black flex items-center justify-center">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover"
+              />
+              {/* Framing corners to guide clean text capture */}
+              <div className="pointer-events-none absolute inset-6 sm:inset-10">
+                <div className="absolute top-0 left-0 w-7 h-7 border-t-2 border-l-2 border-white/80 rounded-tl-md" />
+                <div className="absolute top-0 right-0 w-7 h-7 border-t-2 border-r-2 border-white/80 rounded-tr-md" />
+                <div className="absolute bottom-0 left-0 w-7 h-7 border-b-2 border-l-2 border-white/80 rounded-bl-md" />
+                <div className="absolute bottom-0 right-0 w-7 h-7 border-b-2 border-r-2 border-white/80 rounded-br-md" />
+              </div>
+              <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 text-white text-xs font-medium whitespace-nowrap">
+                Arahkan kamera ke teks lalu ketuk Ambil &amp; Terjemahkan
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-slate-900 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => void handleSwitchCamera()}
+                disabled={cameraStarting || capturingPhoto}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+              >
+                <SwitchCamera className="w-4 h-4" />
+                <span>Ganti Kamera</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCapturePhoto()}
+                disabled={capturingPhoto}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {capturingPhoto ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+                <span>{capturingPhoto ? 'Memproses...' : 'Ambil & Terjemahkan'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={closeCamera}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-700 text-slate-200 hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+                <span>Tutup</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!previewUrl && !cameraOpen && (
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -479,8 +692,32 @@ export function ImageTranslateView({
               Drag and drop or select a JPG, JPEG, PNG, or WEBP image
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Recognizes text regions via multimodal OCR, allows editing extracted text, and displays positioned translation overlays
+              Recognizes text regions via fast OCR, automatically optimizes large photos, and lets you capture &amp; translate directly from your camera
             </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void startCamera(facingMode);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Buka Kamera Langsung</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  inputRef.current?.click();
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Pilih File Gambar</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

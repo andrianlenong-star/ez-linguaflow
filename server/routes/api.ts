@@ -301,8 +301,8 @@ apiRouter.post('/translate', async (req: RequestWithId, res) => {
       const result =
         provider.id === 'gemini'
           ? await geminiProvider.translate(requestPayload, {
-              timeoutMs: hasDeeplFallback ? 18_000 : 25_000,
-              fallbackTimeoutMs: 18_000,
+              timeoutMs: hasDeeplFallback ? 10_000 : 18_000,
+              fallbackTimeoutMs: 12_000,
               maxRetries: hasDeeplFallback ? 0 : 1,
             })
           : await provider.translate(requestPayload);

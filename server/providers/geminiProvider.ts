@@ -16,6 +16,39 @@ const ttsCache = new Map<string, { base64Wav: string; mimeType: string; expiresA
 const TTS_CACHE_MAX = 40;
 const TTS_CACHE_TTL_MS = 15 * 60_000;
 
+const translationCache = new Map<string, { result: TranslationResult; expiresAt: number }>();
+const TRANSLATION_CACHE_MAX = 200;
+const TRANSLATION_CACHE_TTL_MS = 10 * 60_000;
+
+const MINIMAL_THINKING_MODELS = new Set([
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-helium',
+]);
+
+// Dedicated low-latency model for interactive translation, OCR, and detection
+// so user requests stay fast even when GEMINI_MODEL is set to a slower reasoning model.
+export const FAST_TRANSLATION_MODEL = 'gemini-3.5-flash-lite';
+
+export function getFastThinkingLevel(model: string): ThinkingLevel {
+  return MINIMAL_THINKING_MODELS.has(model.trim()) ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW;
+}
+
+function buildTranslationCacheKey(request: TranslationRequest, model: string): string {
+  return JSON.stringify({
+    m: model,
+    t: request.text,
+    s: request.sourceLang,
+    d: request.targetLang,
+    tone: request.tone,
+    f: request.formality || 'default',
+    c: request.context || '',
+    ct: request.tone === 'custom' ? request.customToneDescription || '' : '',
+    sp: request.styleProfile || null,
+    g: request.glossaryTerms || [],
+  });
+}
+
 let geminiCooldownUntil = 0;
 let primaryModelCooldownUntil = 0;
 let ttsLiteCooldownUntil = 0;
@@ -213,23 +246,35 @@ export const geminiProvider: TranslationProvider = {
     return Boolean(SERVER_CONFIG.geminiApiKey);
   },
   getModelName() {
-    return SERVER_CONFIG.geminiModel;
+    return FAST_TRANSLATION_MODEL;
   },
 
   async translate(
     request: TranslationRequest,
     options?: { timeoutMs?: number; fallbackTimeoutMs?: number; maxRetries?: number },
   ): Promise<TranslationResult> {
-    const ai = getAiClient(undefined, options?.timeoutMs ?? 24_000);
+    const model = FAST_TRANSLATION_MODEL;
+    const cacheKey = buildTranslationCacheKey(request, model);
+    const now = Date.now();
+    const cached = translationCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      // Refresh LRU position
+      translationCache.delete(cacheKey);
+      translationCache.set(cacheKey, cached);
+      return cached.result;
+    }
+
+    const ai = getAiClient(undefined, options?.timeoutMs ?? 15_000);
     const systemInstruction = buildTranslationSystemPrompt(request);
 
     const { response, modelUsed } = await generateContentWithModelFallback(
       ai,
       {
+        model,
         contents: `Translate the following text accurately:\n\n${request.text}`,
         config: {
           systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: getFastThinkingLevel(model) },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -257,7 +302,7 @@ export const geminiProvider: TranslationProvider = {
       },
       {
         maxRetries: options?.maxRetries ?? 1,
-        fallbackTimeoutMs: options?.fallbackTimeoutMs,
+        fallbackTimeoutMs: options?.fallbackTimeoutMs ?? 12_000,
       },
     );
 
@@ -268,7 +313,7 @@ export const geminiProvider: TranslationProvider = {
       uncertaintyNotice?: string;
     }>(response.text || '{}');
 
-    return {
+    const result: TranslationResult = {
       translatedText: parsed.translatedText ?? '',
       detectedSourceLang: parsed.detectedSourceLang || request.sourceLang,
       detectedSourceLangName: parsed.detectedSourceLangName,
@@ -277,6 +322,16 @@ export const geminiProvider: TranslationProvider = {
       appliedTerms: request.glossaryTerms ?? [],
       uncertaintyNotice: parsed.uncertaintyNotice ? parsed.uncertaintyNotice : undefined,
     };
+
+    if (result.translatedText.trim()) {
+      if (translationCache.size >= TRANSLATION_CACHE_MAX) {
+        const oldestKey = translationCache.keys().next().value;
+        if (oldestKey !== undefined) translationCache.delete(oldestKey);
+      }
+      translationCache.set(cacheKey, { result, expiresAt: now + TRANSLATION_CACHE_TTL_MS });
+    }
+
+    return result;
   },
 
   async getAlternatives(request: TranslationRequest): Promise<AlternativesResponse> {
@@ -290,7 +345,7 @@ export const geminiProvider: TranslationProvider = {
     const { response } = await generateContentWithModelFallback(ai, {
       contents: `Source text (${sourceLabel}):\n${request.text}\n\nTarget language: ${targetLabel}\nContext: ${request.context || 'General'}\nTone: ${request.tone}`,
       config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        thinkingConfig: { thinkingLevel: getFastThinkingLevel(SERVER_CONFIG.geminiModel) },
         systemInstruction:
           'Provide 3 to 4 accurate alternative translations that preserve the exact core meaning of the source text while offering distinct stylistic nuances, registers, or natural phrasing. Never include alternatives that alter the factual meaning.',
         responseMimeType: 'application/json',
@@ -365,7 +420,7 @@ export async function lookupContextualDictionary(params: {
       `Target language: ${targetLabel}`,
     ].join('\n'),
     config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      thinkingConfig: { thinkingLevel: getFastThinkingLevel(SERVER_CONFIG.geminiModel) },
       systemInstruction:
         'You are an authoritative bilingual lexicographer. Analyze the target word strictly within the provided sentence context. Provide accurate contextual translation, definition, part of speech, IPA or pronunciation hint, synonyms, antonyms (empty array if none apply), bilingual example sentences, and contextual usage alternatives.',
       responseMimeType: 'application/json',
@@ -432,7 +487,7 @@ export async function translateImageWithGemini(params: {
   sourceLang: string;
   targetLang: string;
 }): Promise<ImageTranslationResult> {
-  const ai = getAiClient(undefined, 30_000);
+  const ai = getAiClient(undefined, 22_000);
   const targetLabel = getLanguageLabel(params.targetLang);
   const sourceInstruction =
     params.sourceLang === 'auto'
@@ -440,6 +495,7 @@ export async function translateImageWithGemini(params: {
       : `Source language hint: ${getLanguageLabel(params.sourceLang)}.`;
 
   const { response, modelUsed } = await generateContentWithModelFallback(ai, {
+    model: FAST_TRANSLATION_MODEL,
     contents: {
       parts: [
         {
@@ -454,7 +510,7 @@ export async function translateImageWithGemini(params: {
       ],
     },
     config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      thinkingConfig: { thinkingLevel: getFastThinkingLevel(FAST_TRANSLATION_MODEL) },
       systemInstruction:
         'You are an accurate multimodal OCR and translation engine. Never invent text that is not visibly legible in the image. Return exact bounding boxes [ymin, xmin, ymax, xmax] between 0 and 1000.',
       responseMimeType: 'application/json',
@@ -605,18 +661,19 @@ export async function transcribeAndTranslateAudio(params: {
     }
   }
 
-  // 2. Fallback to multimodal Gemini models (gemini-4-hydrogen -> gemini-3.1-flash-lite) if primary failed or returned empty
+  // 2. Fallback to fast multimodal Gemini models (gemini-3.5-flash-lite -> gemini-3.1-flash-lite) if primary failed or returned empty
   if (!transcript) {
     const runFallbackTranscribe = async () => {
       const fallbackAi = getAiClient(undefined, 20_000);
       const { response: fallbackResp } = await generateContentWithModelFallback(
         fallbackAi,
         {
+          model: FAST_TRANSLATION_MODEL,
           contents: {
             parts: [audioPart, { text: promptText }],
           },
           config: {
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            thinkingConfig: { thinkingLevel: getFastThinkingLevel(FAST_TRANSLATION_MODEL) },
           },
         },
         { maxRetries: 1, fallbackTimeoutMs: 15_000 },
@@ -828,9 +885,10 @@ export async function generateSpeechAudio(params: {
 export async function detectLanguageWithGemini(text: string): Promise<DetectLanguageResult> {
   const ai = getAiClient(undefined, 20_000);
   const { response } = await generateContentWithModelFallback(ai, {
+    model: FAST_TRANSLATION_MODEL,
     contents: `Identify the language of this text:\n\n${text}`,
     config: {
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      thinkingConfig: { thinkingLevel: getFastThinkingLevel(FAST_TRANSLATION_MODEL) },
       systemInstruction:
         'Detect the primary language of the given text. Return its standard ISO 639-1 / BCP-47 code (e.g. en, id, ja, zh-Hans, ar, fr), English language name, confidence ("high", "medium", or "low"), and whether the script is right-to-left (isRtl).',
       responseMimeType: 'application/json',

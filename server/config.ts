@@ -14,7 +14,7 @@ const DEPRECATED_MODELS = new Set([
 export function resolveGeminiModel(): string {
   const configured = (process.env.GEMINI_MODEL || '').trim();
   if (!configured || DEPRECATED_MODELS.has(configured)) {
-    return 'gemini-4-hydrogen';
+    return 'gemini-3.5-flash-lite';
   }
   return configured;
 }
