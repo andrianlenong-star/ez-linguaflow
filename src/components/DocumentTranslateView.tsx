@@ -369,12 +369,6 @@ export function DocumentTranslateView({
             </div>
           </div>
 
-          {result.limitationNote && (
-            <div className="p-3 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 text-xs text-amber-800 dark:text-amber-200">
-              {result.limitationNote}
-            </div>
-          )}
-
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40">
               <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">

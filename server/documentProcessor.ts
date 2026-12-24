@@ -561,8 +561,6 @@ ${parsed.translatedHtmlBody || `<p>${escapeXml(parsed.translatedPlainText || '')
       fallbackTextDownloadFilename: buildOutputFilename(params.filename, params.targetLang, 'txt'),
       fallbackTextBase64: Buffer.from(plainText, 'utf8').toString('base64'),
       preservesLayout: false,
-      limitationNote:
-        'PDF documents (including scanned PDFs processed via multimodal OCR) are reconstructed as structured HTML (preserving headings, tables, lists, and emphasis) and plain text. Exact fixed binary PDF page layout is not reflowed into a PDF file.',
       ocrUsed: Boolean(parsed.ocrUsed),
       segmentCount: parsed.pageCountEstimate || 1,
     };
